@@ -1,5 +1,13 @@
 # 바뀐 점 · Changelog
 
+## 1.1.0 (2026-12-22) — 부팅 애니메이션 · Startup animation
+- **앱을 켤 때 짧은 부팅 애니메이션**: 공이 떨어지고 플리퍼가 쳐 올립니다. 이어서 로고 자리에서 원이 열리며 바로 앱 화면이 나옵니다 (약 1.5초)
+- **끄기**: 설정 › 기타 의 부팅 애니메이션 항목. 클릭하거나 키를 누르면 그때만 건너뜁니다. Windows 의 애니메이션 효과를 꺼 두었으면 나오지 않습니다
+
+---
+- **A short startup animation**: the ball drops and the flippers hit it back, then a circle opens from the logo onto the app (about 1.5 s)
+- **Turn it off** with the startup animation switch in Settings › Other. Click or press a key to skip it once. It does not play when animation effects are off in Windows
+
 ## 1.0.0 — 2026-12-22
 - 첫 공개: '등불 장터' 테이블 (가게 다섯 곳 · 불꽃놀이 · 큰잔치 · 숨은 요소 셋)
 - 보통 · 제한 시간 · 번갈아 하기 · 연습, 최고 점수와 통계
