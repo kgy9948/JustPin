@@ -157,7 +157,10 @@ namespace PinbNow
         /// <summary>bench: 초 동안 돌리며 프레임 시간을 재고 끝냄 (자동으로 침)</summary>
         public void Run(double bench = 0, string benchOut = null, bool playBot = false)
         {
-            CreateHandle(); T("handle"); InitAll(true); if (Kit.GetBool("full", false) && bench == 0) SetFull(true); if (bench == 0) Icon = Icon; long last = Input.NowUs; Snds.Song(0); Frame(0.001); _dx.Present(false); Show(); Activate(); double boot = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds; if (benchOut != null) { _ui.Set("play"); _attract = true; In.Active = true; }
+            CreateHandle(); T("handle"); InitAll(true); if (Kit.GetBool("full", false) && bench == 0) SetFull(true); if (bench == 0) Icon = Icon; long last = Input.NowUs; Snds.Song(0); Frame(0.001); _dx.Present(false); Show(); Activate();
+            NowBoot.Load = () => Kit.GetBool("boot.anim", true); NowBoot.Save = v => Kit.Set("boot.anim", v);
+            if (bench == 0) NowBoot.Play(this, null, true, _skin.Dark ? Color.FromArgb(0x11, 0x12, 0x16) : Color.FromArgb(0xF4, 0xF5, 0xF9));
+            double boot = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds; if (benchOut != null) { _ui.Set("play"); _attract = true; In.Active = true; }
             try { int ti = 0; AvSetMmThreadCharacteristicsW("Games", ref ti); System.Threading.Thread.CurrentThread.Priority = System.Threading.ThreadPriority.AboveNormal; } catch { }
             var up = Stopwatch.StartNew(); bool chk = false; double t0 = 0; int late = 0; var work = new List<double>(); GC.Collect(); int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2);
             while (!_closing)
