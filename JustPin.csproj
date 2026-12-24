@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    PinbNow : 밤 장터 핀볼 (자체 물리 · Direct3D 11 · 합성 소리)
+    JustPin : 밤 장터 핀볼 (자체 물리 · Direct3D 11 · 합성 소리)
     .NET Framework 4.8 (Windows 10/11 기본 내장) → 런타임 설치 없이 실행.  빌드: dotnet build -c Release
   -->
   <PropertyGroup>
@@ -9,16 +9,16 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>PinbNow</AssemblyName>
+    <AssemblyName>JustPin</AssemblyName>
     <RootNamespace>PinbNow</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.1.0</Version>
-    <Product>PinbNow</Product>
+    <Version>1.2.0</Version>
+    <Product>JustPin</Product>
     <Company>NAMU.LABS</Company>
-    <AssemblyTitle>PinbNow</AssemblyTitle>
+    <AssemblyTitle>JustPin</AssemblyTitle>
     <Description>A night-market pinball game</Description>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>

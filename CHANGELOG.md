@@ -1,5 +1,15 @@
 # 바뀐 점 · Changelog
 
+## 1.2.0 (2026-12-25) — 새 이름 JustPin (옛 이름 PinbNow) · New name: JustPin (formerly PinbNow)
+- **이름이 JustPin 으로 바뀌었습니다** (옛 이름 PinbNow). 설정과 기록은 그대로 이어집니다. 업데이트하면 바로 가기 이름도 함께 바뀝니다
+- 새 아이콘과 새 시작 애니메이션, 새 포인트 색
+- **업데이트한 뒤 다시 켜기** (설정 › 기타): 끄면 새 버전으로 바꾸기만 하고 게임을 다시 열지 않습니다
+
+---
+- **The game is now called JustPin** (formerly PinbNow). Your settings and records carry over, and the shortcuts are renamed when you update
+- New icon, new startup animation and a new accent colour
+- **Reopen after updating** (Settings › Other): when off, it only installs the new version and does not open the game again
+
 ## 1.1.0 (2026-12-22) — 부팅 애니메이션 · Startup animation
 - **앱을 켤 때 짧은 부팅 애니메이션**: 공이 떨어지고 플리퍼가 쳐 올립니다. 이어서 로고 자리에서 원이 열리며 바로 앱 화면이 나옵니다 (약 1.5초)
 - **끄기**: 설정 › 기타 의 부팅 애니메이션 항목. 클릭하거나 키를 누르면 그때만 건너뜁니다. Windows 의 애니메이션 효과를 꺼 두었으면 나오지 않습니다

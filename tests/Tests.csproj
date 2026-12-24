@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion><AssemblyName>PinbNow.Tests</AssemblyName><PlatformTarget>x64</PlatformTarget><DebugType>none</DebugType><Optimize>true</Optimize><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><NoWarn>CS0162</NoWarn></PropertyGroup>
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net48</TargetFramework><LangVersion>latest</LangVersion><AssemblyName>JustPin.Tests</AssemblyName><PlatformTarget>x64</PlatformTarget><DebugType>none</DebugType><Optimize>true</Optimize><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><NoWarn>CS0162</NoWarn></PropertyGroup>
   <ItemGroup><PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" /></ItemGroup>
   <ItemGroup><Compile Include="Tests.cs;..\src\Core\*.cs" /><Reference Include="System.Drawing" /></ItemGroup>
 </Project>

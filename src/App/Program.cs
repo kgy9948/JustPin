@@ -13,7 +13,7 @@ namespace PinbNow
         [STAThread]
         static int Main(string[] a)
         {
-            GameHost.T("main"); Kit.Meta = new AppMeta { Name = "PinbNow", Repo = "kgy9948/PinbNow", Brand = Color.FromArgb(0xFF, 0x7A, 0x2F), DescKo = "밤 장터 핀볼", DescEn = "A night-market pinball game", Cli = false, UpdateKo = "하던 판은 지금 점수로 기록하고 끝납니다. 기록과 설정은 그대로 남습니다.", UpdateEn = "A game in progress ends with its current score. Your records and settings are kept." };
+            GameHost.T("main"); Kit.Meta = new AppMeta { Name = "JustPin", OldNames = new[] { "PinbNow" }, Repo = "kgy9948/JustPin", Brand = Color.FromArgb(0xBE, 0x3B, 0x1F), BrandDark = Color.FromArgb(0xE5, 0x76, 0x5E), DescKo = "밤 장터 핀볼", DescEn = "A night-market pinball game", Cli = false, UpdateKo = "하던 판은 지금 점수로 기록하고 끝납니다. 기록과 설정은 그대로 남습니다.", UpdateEn = "A game in progress ends with its current score. Your records and settings are kept." };
             if (Updater.HandleApplyUpdate(a)) return 0;
             bool dev = a.Length >= 2 && (a[0] == "--shot" || a[0] == "--bench" || a[0] == "--wav" || a[0] == "--shaders" || a[0] == "--drive"); if (!dev && !Kit.SingleInstance()) return 0;
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => { Kit.Log("오류: " + e.Exception); }; AppDomain.CurrentDomain.UnhandledException += (s, e) => Kit.Log("치명적 오류: " + e.ExceptionObject);
@@ -27,7 +27,7 @@ namespace PinbNow
                 if (dev && a[0] == "--drive") { new GameHost().Drive(a[1]); return 0; }
                 new GameHost().Run(dev ? double.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture) : 0, dev ? a[2] : null); return 0;
             }
-            catch (Exception e) { Kit.Log("실행 실패: " + e); if (dev) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "pinbnow-dev-error.txt"), e.ToString()); return 1; } Dialogs.Error(null, Tr.S("그래픽을 시작하지 못했습니다.\n\n", "Could not start graphics.\n\n") + e.Message, "PinbNow"); return 1; }
+            catch (Exception e) { Kit.Log("실행 실패: " + e); if (dev) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "justpin-dev-error.txt"), e.ToString()); return 1; } Dialogs.Error(null, Tr.S("그래픽을 시작하지 못했습니다.\n\n", "Could not start graphics.\n\n") + e.Message, "JustPin"); return 1; }
         }
         /// <summary>(개발용) 만든 소리 · 음악을 WAV 로 저장해 확인</summary>
         static void Wav(string dir)

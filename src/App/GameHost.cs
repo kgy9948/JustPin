@@ -23,7 +23,7 @@ namespace PinbNow
 
         public GameHost(bool offscreen = false, int w = 1440, int h = 900)
         {
-            T("form"); _off = offscreen; _offW = w; _offH = h; Text = "PinbNow"; BackColor = Color.Black; ImeMode = ImeMode.Disable; KeyPreview = true; StartPosition = FormStartPosition.CenterScreen; try { Icon = Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { }
+            T("form"); _off = offscreen; _offW = w; _offH = h; Text = "JustPin"; BackColor = Color.Black; ImeMode = ImeMode.Disable; KeyPreview = true; StartPosition = FormStartPosition.CenterScreen; try { Icon = Icon.ExtractAssociatedIcon(Kit.ExePath); } catch { }
             T("icon"); SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.Opaque, true); var wa = Screen.FromPoint(Cursor.Position).WorkingArea; float d = DeviceDpi / 96f; ClientSize = new Size(Math.Min((int)(1320 * d), wa.Width - 40), Math.Min((int)(860 * d), wa.Height - 60)); MinimumSize = new Size(Math.Min((int)(860 * d), wa.Width - 40), Math.Min((int)(560 * d), wa.Height - 60));
             T("size"); Apply(); T("ctor");
         }
@@ -53,7 +53,7 @@ namespace PinbNow
         public void Toast(string s) { _ui.Toast = s; _ui.ToastT = 2.6; }
         public void Snd(string n) => Snds?.Play(n, 0.8f);
         public static System.Threading.Tasks.Task Theme; public void Dialog(Action a) { try { Theme?.Wait(); } catch { } In.Active = false; ShowCur(true); Snds?.Roll(0, 0); NowKit.UI.T.DpiScale = NowKit.UI.T.FormScale(this); try { a(); } finally { ResetClock(); if (_ui.Page == "play") In.Active = true; } }
-        public void AskName() => Dialog(() => { string n = Dialogs.Input(this, Tr.S("기록에 쓸 이름", "Name for your records"), PlayerName, "PinbNow"); if (n == null) return; n = n.Trim(); if (n.Length > 16) n = n.Substring(0, 16); if (n == "") return; Kit.Set("player", n); if (_ui.Page == "over" && Rank > 0) Store.Rename(Store.ModeKey(Game), Rank, n); });
+        public void AskName() => Dialog(() => { string n = Dialogs.Input(this, Tr.S("기록에 쓸 이름", "Name for your records"), PlayerName, "JustPin"); if (n == null) return; n = n.Trim(); if (n.Length > 16) n = n.Substring(0, 16); if (n == "") return; Kit.Set("player", n); if (_ui.Page == "over" && Rank > 0) Store.Rename(Store.ModeKey(Game), Rank, n); });
         public void AskClear() => Dialog(() => { if (Dialogs.Confirm(this, Tr.S("최고 점수와 통계를 모두 지울까요? 되돌릴 수 없습니다.", "Erase all high scores and statistics? This cannot be undone."), Tr.S("지우기", "Erase"), Tr.S("취소", "Cancel"), true)) { Store.Clear(); Toast(Tr.S("지웠습니다", "Erased")); } });
         /// <summary>업데이트 창 (공용 NowKit): 확인 → 달라진 점 → 받기 → 설치 → 다시 열기</summary>
         public void CheckNow() => Dialog(() => { using (var k = new KitForm()) using (var u = new UpdateForm(k, _demoRel)) u.ShowDialog(this); if (_closing) _updating = true; });
@@ -111,7 +111,7 @@ namespace PinbNow
         {
             int w = _dx.W, h = _dx.H; float s = Math.Min(h / 1000f, w / 1230f), pw = 520 * s, gap = 44 * s, m = 14 * s; _th = h - 2 * m; _tw = Math.Min(_th * 0.66f, w - pw - gap - 3 * m - 12 * s); float tot = _tw + gap + pw; _tx = (w - tot) / 2; _ty = m;
             var ang = LiveFlip(); _sc.Render(Game, dt * (_ui.Page == "pause" ? 0.2 : 1), w, h, _tx, _ty, _tw, _th, _skin.Back, !_skin.Dark); ang?.Invoke();
-            if (_attract) { if (_ui.Page == "wizard") Dmd.Update(null, Tr.En, dt, "PinbNow", Tr.S("어서 오세요", "WELCOME")); else Dmd.Update(null, Tr.En, dt, Tr.S("등불 장터", "PinbNow"), Tr.S("Enter 를 누르면 시작", "PRESS ENTER")); } else Dmd.Update(Game, Tr.En, dt, null, null);
+            if (_attract) { if (_ui.Page == "wizard") Dmd.Update(null, Tr.En, dt, "JustPin", Tr.S("어서 오세요", "WELCOME")); else Dmd.Update(null, Tr.En, dt, Tr.S("등불 장터", "JustPin"), Tr.S("Enter 를 누르면 시작", "PRESS ENTER")); } else Dmd.Update(Game, Tr.En, dt, null, null);
             _g.Begin(w, h); if (_ui.Page == "play" || _attract) foreach (var p in _sc.Pops()) { string t = "+" + LanternTable.N(p.v); if (!_attract) { _g.Text(t, p.x + 1.5f, p.y + 1.5f, (p.big ? 26 : 17) * s, 0x000000, true, 0.5f, p.a * 0.7f); _g.Text(t, p.x, p.y, (p.big ? 26 : 17) * s, p.big ? 0xFFE28Au : 0xFFFFFFu, true, 0.5f, p.a); } }
             if (!_attract && Game.Mode == Mode.Practice && _ui.Page == "play") Practice(s); if (_ui.Page == "pause") { string t = Tr.S("멈춤", "PAUSED"); _g.Box(_tx + _tw / 2 - 110 * s, _ty + _th * 0.5f, 220 * s, 66 * s, 0x101012, 0.85f, 14 * s); _g.Text(t, _tx + _tw / 2, _ty + _th * 0.5f + 14 * s, 28 * s, 0xFFFFFF, true, 0.5f); }
             _ui.Draw(_skin, _tx + _tw + gap, m + 14 * s, pw, h - 2 * m - 14 * s, s); if (ShowFps) { _g.Box(8, 8, 330, 26, 0x000000, 0.65f, 6); _g.Text(_fpsText, 16, 11, 14, 0xFFFFFF); } _g.Flush();

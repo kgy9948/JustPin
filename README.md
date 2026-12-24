@@ -1,11 +1,13 @@
-# PinbNow
+# JustPin
+
+(옛 이름: PinbNow · Formerly PinbNow)
 
 **밤 장터 핀볼 — 한 화면에 다 보이는 테이블, 키 몇 개, 그리고 큰잔치.**
 **A night-market pinball for Windows — the whole table on one screen, a few keys, and a grand feast.**
 
-**[🌐 웹사이트 · Website](https://kgy9948.github.io/PinbNow/)** · [다운로드 · Download](../../releases/latest)
+**[🌐 웹사이트 · Website](https://kgy9948.github.io/JustPin/)** · [다운로드 · Download](../../releases/latest)
 
-![PinbNow](docs/img/jackpot-dark.png)
+![JustPin](docs/img/jackpot-dark.png)
 
 예전 PC 핀볼처럼 테이블 전체가 비스듬히 한눈에 보이고 바로 칠 수 있는 게임입니다. 테이블 · 규칙 · 그림 · 소리 · 음악 · 코드는 모두 새로 만들었습니다 (다른 핀볼의 파일이나 디자인을 쓰지 않음).
 
@@ -39,12 +41,12 @@
 
 ## 빌드와 시험 · Build and test
 ```
-dotnet build PinbNow.csproj -c Release
+dotnet build JustPin.csproj -c Release
 bash t.sh              # 물리 · 규칙 시험 · physics and rule tests
 bash t.sh 100 12       # + 컴퓨터가 100분 × 12판 묶음을 오래 플레이 · long bot soak
-PinbNow.exe --drive out/d        # 실제 창에서 메뉴 · 게임을 자동으로 눌러 보는 시험
-PinbNow.exe --bench 20 out/b.txt # 프레임 시간 · 메모리
-PinbNow.exe --shaders src/App/shaders.bin  # shaders.hlsl 을 고친 뒤 다시 번역
+JustPin.exe --drive out/d        # 실제 창에서 메뉴 · 게임을 자동으로 눌러 보는 시험
+JustPin.exe --bench 20 out/b.txt # 프레임 시간 · 메모리
+JustPin.exe --shaders src/App/shaders.bin  # shaders.hlsl 을 고친 뒤 다시 번역
 ```
 
 MIT License · NAMU.LABS · kgy9948@naver.com
