@@ -19,10 +19,64 @@ static class Tests
         if (a.Length > 0 && a[0] == "soak") return Soak(double.Parse(a[1]), int.Parse(a[2]), a.Length > 3 ? ulong.Parse(a[3]) : 1);
         if (a.Length > 0 && a[0] == "map") { Map(a[1]); return 0; }
         if (a.Length > 0 && a[0] == "shots") { ShotMap(); return 0; }
-        var tests = new Action[] { Tunnel, Settle, Jam, Determinism, FrameRate, FlipperFeel, Plunger, RampRoll, Conserve, TiltRule, SaveRule, LaneRule, LockRule, MissionRules, WizardRule, SecretRules, TurnRule, TimedRule, PracticeRule, ExtraRule };
+        var tests = new Action[] { TapeSame, TapeBroken, RelayRule, RelayPlay, TakesFind, DailySame, DeepJson, Tunnel, Settle, Jam, Determinism, FrameRate, FlipperFeel, Plunger, RampRoll, Conserve, TiltRule, SaveRule, LaneRule, LockRule, MissionRules, WizardRule, SecretRules, TurnRule, TimedRule, PracticeRule, ExtraRule };
         Parallel.ForEach(tests, t => { try { t(); } catch (Exception e) { Check(t.Method.Name, false, e.ToString()); } });
         Console.WriteLine(_ok + " ok, " + _fail + " failed"); return _fail == 0 ? 0 : 1;
     }
+
+    // ── 1.3: 다시 보기 · 과녁 잇기 · 놓친 공 다시 치기 ──
+    static Tape Record(Mode m, ulong seed, int players, int ms, double skill, out Game g)
+    {
+        g = new Game(new LanternTable(), m, players, 3, seed); var t = new Tape(g); var st = new Stepper(g, t); var b = new Bot(g, seed + 9, skill); long us = 0; Btn was = 0; for (int i = 0; i < ms && g.Phase != Phase.Over; i++) { var k = b.Next(); if (k != was) { st.Input(us, k); was = k; } us += 1000; st.Advance(us); if ((i & 511) == 0) g.Cues.Clear(); } g.Quit(); t.Close(g); return t;
+    }
+    static void TapeSame()
+    {
+        int same = 0, n = 0, seek = 0; long bytes = 0, secs = 0; string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "jp_tape_" + Process.GetCurrentProcess().Id); System.IO.Directory.CreateDirectory(dir);
+        Parallel.For(0, 12, i =>
+        {
+            Game g; var t = Record(new[] { Mode.Normal, Mode.Timed, Mode.Relay }[i % 3], (ulong)i * 77 + 5, i == 3 ? 3 : 1, 240000, 0.6 + i % 4 * 0.1, out g); string f = System.IO.Path.Combine(dir, i + ".jpr"); t.Save(f); var q = Tape.Load(f); var r = new TapeRun(q); while (!r.Ended) { r.Step(); r.G.Cues.Clear(); }
+            var h = Tape.Load(f, true); bool ok = r.Same && r.G.P.Score == g.P.Score && q.Line.Count == t.Line.Count && h.Score == t.Score; r.Seek(t.End / 2); ulong a = Tape.HashOf(r.G); r.Seek(t.End * 3 / 4); r.Seek(t.End / 2); lock (Lk) { n++; if (ok) same++; if (Tape.HashOf(r.G) == a) seek++; bytes += new System.IO.FileInfo(f).Length; secs += t.End / 1000; } System.IO.File.Delete(f);
+        }); System.IO.Directory.Delete(dir);
+        Check("다시 보기가 공 하나까지 똑같음", same == n, same + "/" + n + ", " + bytes / 1024.0 / (secs / 60.0) + " KB/분"); Check("다시 보기에서 앞뒤로 가기", seek == n);
+    }
+    static void TapeBroken()
+    {
+        Game g; var t = Record(Mode.Normal, 4, 1, 60000, 0.7, out g); string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "jp_bad_" + Process.GetCurrentProcess().Id); System.IO.Directory.CreateDirectory(dir); string f = System.IO.Path.Combine(dir, "a.jpr"); t.Save(f); byte[] raw; using (var z = new System.IO.Compression.GZipStream(System.IO.File.OpenRead(f), System.IO.Compression.CompressionMode.Decompress)) using (var m = new System.IO.MemoryStream()) { z.CopyTo(m); raw = m.ToArray(); }
+        int bad = 0, fine = 0, wrong = 0; Parallel.For(0, 1200, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            var r = new System.Random(i); var b = (byte[])raw.Clone(); for (int k = 1 + r.Next(3); k > 0; k--) b[i % 2 == 0 ? r.Next(Math.Min(90, b.Length)) : r.Next(b.Length)] = (byte)r.Next(256); if (i % 8 == 0) Array.Resize(ref b, r.Next(b.Length)); string p = System.IO.Path.Combine(dir, i + ".jpr"); using (var z = new System.IO.Compression.GZipStream(System.IO.File.Create(p), System.IO.Compression.CompressionLevel.Fastest)) z.Write(b, 0, b.Length);
+            try { var q = Tape.Load(p); System.Threading.Interlocked.Increment(ref fine); var y = new TapeRun(q); y.Seek(15000); } catch (Exception e) when (e is System.IO.IOException || e is System.IO.InvalidDataException || e is NotSupportedException || e is ArgumentException) { System.Threading.Interlocked.Increment(ref bad); } catch (Exception e) { System.Threading.Interlocked.Increment(ref wrong); Console.WriteLine(i + " " + e.GetType().Name + " " + e.StackTrace.Split('\n')[0]); } System.IO.File.Delete(p);
+        }); System.IO.File.Delete(f); System.IO.Directory.Delete(dir); Check("망가진 다시 보기 파일은 거절하거나 탈 없이 돌아감", wrong == 0 && bad > 100 && fine > 100, "거절 " + bad + " · 열림 " + fine);
+    }
+    static void RelayRule()
+    {
+        var r = new Relay(7); var q = new Relay(7); bool same = true, diff = true; for (int i = 0; i < 300; i++) { same &= r.Target == q.Target && r.Next == q.Next; diff &= r.Target != r.Next; int was = r.Next; Check2(r.Hit(r.Target) && r.Target == was); q.Hit(q.Target); } Check("과녁 차례는 씨앗이 정함 · 같은 과녁이 이어지지 않음", same && diff && _chk);
+        r = new Relay(3); int left = r.Left, other = (r.Target + 1) % 9; Check("다른 과녁은 세지 않음", !r.Hit(other) && r.Hits == 0); r.Hit(r.Target); Check("맞히면 8초 늘어남", r.Left == left + 8000 && r.Hits == 1 && r.LastPts == 10000); int t = r.Target; for (int i = 0; i < Relay.StaleMs; i++) r.Tick(); Check("25초 지나면 다음 과녁 · 잇기 끊김", r.Target != t && r.Streak == 0 && r.Skipped == 1); for (int i = 0; i < 80; i++) r.Hit(r.Target); Check("늘어나는 시간은 3초까지 줄고 시계는 90초까지", r.Gain == 3000 && r.Left == Relay.MaxMs);
+        // 테이블의 아홉 과녁이 모두 실제로 맞혀짐
+        var g = New(11, Mode.Relay); var hit = new HashSet<int>(); var b = new Bot(g, 3, 0.95); for (int i = 0; i < 1500000 && hit.Count < 9; i++) { g.Run.Left = 60000; int h = g.Run.Hits, k = g.Run.Target; g.Step(b.Next()); g.Cues.Clear(); if (g.Run.Hits > h) hit.Add(k); } Check("아홉 과녁을 모두 맞힐 수 있음", hit.Count == 9, string.Join(",", hit) + " · " + g.Now / 1000 + "초");
+    }
+    static bool _chk = true; static void Check2(bool b) { if (!b) _chk = false; }
+    static void RelayPlay()
+    {
+        var rs = new List<string>(); var sc = new List<long>(); bool ok = true; Parallel.For(0, 12, i => { var g = New((ulong)i * 13 + 2, Mode.Relay); var b = new Bot(g, (ulong)i, 0.35 + 0.05 * i); while (g.Phase != Phase.Over && g.Now < 1200000) { g.Step(b.Next()); if ((g.Now & 1023) == 0) g.Cues.Clear(); } lock (Lk) { ok &= g.Phase == Phase.Over && g.W.Escapes == 0; sc.Add(g.P.Score); rs.Add((g.Now / 1000) + "s/" + g.Run.Hits + "개/" + g.P.Score); } });
+        Check("과녁 잇기가 끝까지 감", ok, string.Join(" ", rs)); var m = New(5, Mode.Relay); m.Add(5000); Check("과녁이 아닌 것은 점수가 없음", m.P.Score == 0);
+    }
+    static void TakesFind()
+    {
+        int found = 0, same = 0, saved = 0, real = 0; double ms = 0; Parallel.For(0, 8, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+        {
+            Game g; var t = Record(i % 4 == 3 ? Mode.Relay : i % 4 == 2 ? Mode.Timed : Mode.Normal, (ulong)i * 31 + 1, 1, 400000, 0.5, out g); var sw = Stopwatch.StartNew(); var l = Takes.Find(t); double e = sw.Elapsed.TotalMilliseconds; lock (Lk) { ms += e; real += Math.Min(Takes.Max, g.Losses.Count); found += l.Count; }
+            foreach (var q in l)
+            {
+                if (q.At - q.From > 8001 || q.At - q.From < 1000) { Check("되돌리는 길이", false, q.From + "→" + q.At); continue; }
+                var r = new TapeRun(t); r.Seek(q.From); int n = r.G.Losses.Count; while (r.G.Now <= q.At && !r.Ended) { r.Step(); r.G.Cues.Clear(); } lock (Lk) if (r.G.Losses.Count == n + 1 && r.G.Losses[n].Key == q.At) same++;
+                // 그 순간부터 다른 손으로 치면 살릴 수 있는 때가 있음
+                bool ok = false; for (int k = 0; k < 6 && !ok; k++) { r = new TapeRun(t); r.Seek(q.From); var b = new Bot(r.G, (ulong)k + 50, 0.95); int c = r.G.Losses.Count; for (int s = 0; s < q.At - q.From + 3000 && r.G.Losses.Count == c && r.G.Phase != Phase.Over; s++) { r.G.Step(b.Next()); r.G.Cues.Clear(); } ok = r.G.Losses.Count == c; } if (ok) lock (Lk) saved++;
+            }
+        }); Check("놓친 공을 모두 찾고 같은 순간으로 되돌아감", found == real && same == found && found > 10, found + "개, " + (ms / 8).ToString("0") + " ms"); Check("되돌린 순간부터 다르게 치면 살릴 수 있음", saved > found / 4, saved + " / " + found);
+    }
+    static void DailySame() { var s = new HashSet<ulong>(); var d = new DateTime(2027, 1, 1); bool ok = true; for (int i = 0; i < 800; i++) { int day = Daily.Day(d.AddDays(i)); ok &= Daily.Date(day) == d.AddDays(i) && s.Add(Daily.Seed(day)); } Check("오늘의 판은 날마다 다름", ok); }
+    static void DeepJson() { bool t = false; try { NowKit.MiniJson.Parse(new string('[', 100000)); } catch (FormatException) { t = true; } Check("너무 깊은 JSON 을 거절", t); }
 
     static Game New(ulong seed = 1, Mode m = Mode.Normal, int players = 1) => new Game(new LanternTable(), m, players, 3, seed);
     static void Run(Game g, int ms, Btn b = 0) { for (int i = 0; i < ms; i++) { g.Step(b); if ((i & 1023) == 0) g.Cues.Clear(); } }

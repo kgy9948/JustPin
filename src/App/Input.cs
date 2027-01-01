@@ -57,9 +57,15 @@ namespace PinbNow
                 if (_on) Nap(); else Thread.Sleep(8);
             }
         }
+        // 떨림: 게임 중에만, 정한 시간이 지나면 읽기 스레드가 끔
+        [StructLayout(LayoutKind.Sequential)] struct XVib { public ushort L, R; } [DllImport("xinput1_4.dll")] static extern int XInputSetState(int i, ref XVib v); long _buzzEnd; float _bl, _br; readonly object _bk = new object();
+        public void Buzz(float low, float high, int ms) { if (_padIx < 0 || Fake != null || !Active) return; lock (_bk) { long now = NowUs; if (now >= _buzzEnd) _bl = _br = 0; _bl = Math.Max(_bl, low); _br = Math.Max(_br, high); _buzzEnd = Math.Max(_buzzEnd, now + ms * 1000L); Vib(_bl, _br); } }
+        void Vib(float l, float r) { var v = new XVib { L = (ushort)(l * 65535), R = (ushort)(r * 65535) }; try { XInputSetState(_padIx, ref v); } catch (DllNotFoundException) { } }
+        void BuzzOff(long now) { if (_buzzEnd == 0 || now < _buzzEnd && Active) return; lock (_bk) { _buzzEnd = 0; _bl = _br = 0; if (_padIx >= 0) Vib(0, 0); } }
         void ReadPad(long now)
         {
             XPad s; if (_padIx < 0) { if (now < _padNext) return; _padNext = now + 2000000; try { for (int i = 0; i < 4; i++) if (XInputGetState(i, out s) == 0) { _padIx = i; break; } } catch (DllNotFoundException) { _padNext = long.MaxValue; } PadThere = _padIx >= 0; if (_padIx < 0) { _padBits = 0; return; } }
+            BuzzOff(now);
             if (XInputGetState(_padIx, out s) != 0) { _padIx = -1; PadThere = false; _padBits = 0; return; } int b = s.Buttons; if (s.Lt > 60) b |= 0x10000; if (s.Rt > 60) b |= 0x20000; if (s.Lx < -22000) b |= 0x40000; if (s.Lx > 22000) b |= 0x80000; if (s.Ly > 22000) b |= 0x100000; if (s.Ly < -22000) b |= 0x200000; _padBits = b;
         }
         public static string KeyName(int vk)

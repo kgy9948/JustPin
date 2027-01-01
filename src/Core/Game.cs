@@ -11,7 +11,7 @@ namespace PinbNow.Core
         public string Get(bool en) => en ? En : Ko;
     }
     [Flags] public enum Btn { None = 0, Left = 1, Right = 2, Plunge = 4, NudgeL = 8, NudgeR = 16, NudgeU = 32 }
-    public enum Mode { Normal, Timed, Practice }
+    public enum Mode { Normal, Timed, Practice, Relay }
     public enum Phase { Ready, Play, Bonus, Over }
 
     /// <summary>화면 · 소리에 알릴 일 (규칙에는 영향 없음)</summary>
@@ -82,10 +82,13 @@ namespace PinbNow.Core
         public readonly Dictionary<string, int> Tally = new Dictionary<string, int>();   // 통계
         public readonly HashSet<string> Secrets = new HashSet<string>();
         public bool CueOn = true;
+        public readonly Relay Run;                       // 과녁 잇기
+        /// <summary>잃어버린 공: 시각 · 떨어진 자리 x (공 살리기로 돌아온 것은 빼고)</summary>
+        public readonly List<KeyValuePair<int, double>> Losses = new List<KeyValuePair<int, double>>();
 
         public Game(Table t, Mode mode, int players, int balls, ulong seed)
         {
-            Seed = seed; W = new World(seed); T = t; Mode = mode; BallsPerGame = balls; t.W = W; t.G = this; t.Build(); W.Build();
+            Seed = seed; W = new World(seed); T = t; Mode = mode; BallsPerGame = balls; t.W = W; t.G = this; if (mode == Mode.Relay) Run = new Relay(seed); t.Build(); W.Build();
             for (int i = 0; i < Math.Max(1, players); i++) Players.Add(new Player { Name = "P" + (i + 1), State = t.NewState() });
             NewBall(true);
         }
@@ -99,8 +102,15 @@ namespace PinbNow.Core
             Msgs.Add(new Msg { Big = new Txt(ko, en), Small = new Txt(ko2, en2), From = Now, Until = Now + ms, Prio = prio, Flash = flash });
         }
         public Msg Top { get { Msg r = null; foreach (var m in Msgs) if (m.Until > Now && (r == null || m.Prio >= r.Prio)) r = m; return r; } }
-        public void Add(long pts) { if (Tilted || Phase == Phase.Over) return; P.Score += DoubleMs > 0 ? pts * 2 : pts; }
+        public void Add(long pts) { if (Tilted || Phase == Phase.Over || Mode == Mode.Relay) return; P.Score += DoubleMs > 0 ? pts * 2 : pts; }
         public long Shown(long pts) => DoubleMs > 0 ? pts * 2 : pts;
+
+        /// <summary>과녁 잇기: 무언가를 지남. 켜진 과녁이면 점수와 시간</summary>
+        public void RelayHit(int k, V2 p)
+        {
+            if (Tilted || Phase != Phase.Play) return; int gain = Run.Gain, best = Run.Best; if (!Run.Hit(k)) return; P.Score += Run.LastPts; Cue("pts", p, Run.LastPts); Cue(Run.Streak % 5 == 0 ? "missiondone" : "tickup", p, 0); Count("targets"); if (Run.Streak >= 2) Cue("combo", p, Math.Min(4, Run.Streak));
+            string g = (gain / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture); Say(Relay.Names[Run.Target].Ko + "!", Relay.Names[Run.Target].En.ToUpperInvariant() + "!", 1500, 4, "+" + Run.LastPts.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + " · +" + g + "초", "+" + Run.LastPts.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + " · +" + g + " s", Run.Streak % 5 == 0);
+        }
 
         void NewBall(bool first)
         {
@@ -150,7 +160,7 @@ namespace PinbNow.Core
             if (Phase == Phase.Play)
             {
                 bool hold = true; foreach (var x in W.Balls) if (x.St != BState.Hole && !(x.P.X > W.LaneX0 && x.P.Y > 300)) hold = false;
-                if (!hold) { if (SaveMs > 0) SaveMs--; if (DoubleMs > 0) DoubleMs--; if (Mode == Mode.Timed && --TimeLeft <= 0) { TimeLeft = 0; Finish(); return; } if (Mode == Mode.Timed && TimeLeft <= 10000 && TimeLeft % 1000 == 0) Cue("tick"); }
+                if (!hold) { if (SaveMs > 0) SaveMs--; if (DoubleMs > 0) DoubleMs--; if (Mode == Mode.Timed && --TimeLeft <= 0) { TimeLeft = 0; Finish(); return; } if (Mode == Mode.Timed && TimeLeft <= 10000 && TimeLeft % 1000 == 0) Cue("tick"); if (Mode == Mode.Relay) { int sk = Run.Skipped; if (Run.Tick()) { Run.Left = 0; Finish(); return; } if (Run.Left <= 10000 && Run.Left % 1000 == 0) Cue("tick"); if (Run.Skipped != sk) { Cue("stage"); Say(Relay.Names[Run.Target].Ko, Relay.Names[Run.Target].En.ToUpperInvariant(), 1500, 3, "과녁이 바뀌었습니다", "The target moved on"); } } }
             }
             if (Phase != Phase.Bonus) T.OnTick();
             else if (Now - BonusAt > (_bonusFast ? 200 : 0) + 500 + BonusItems.Count * 420 + 1300) EndBall();
@@ -175,7 +185,7 @@ namespace PinbNow.Core
         {
             switch (e.E)
             {
-                case Ev.Drain: Drained(); return;
+                case Ev.Drain: _drainX = e.P.X; Drained(); return;
                 case Ev.Launch: if (Phase == Phase.Ready) Phase = Phase.Play; break;
                 case Ev.FlipHit: Cue("fliphit", e.P, e.Speed); return;
                 case Ev.Wall: Cue(e.Dir == 1 ? "rubber" : "wall", e.P, e.Speed); return;
@@ -188,13 +198,15 @@ namespace PinbNow.Core
         /// <summary>공이 처음으로 발사 길을 벗어남 → 공 살리기 시계 시작</summary>
         public void LeftLane() { if (_saveArmed) { _saveArmed = false; Save(12000); } }
 
+        double _drainX;
         void Drained()
         {
             Cue("drain");
             if (Mode == Mode.Practice) { if (W.Balls.Count == 0) PlacePractice(); return; }
             if (!Tilted && SaveMs > 0) { Serve(1); Cue("saved"); Count("saves"); Say("공 살리기!", "BALL SAVED!", 1700, 6, "다시 쏘아 드립니다", "Here it comes again"); return; }
             if (W.Balls.Count + Auto > 0) return;
-            if (Mode == Mode.Timed) { Tilted = false; Tilt = 0; Phase = Phase.Ready; _saveArmed = false; T.StartBall(false); W.AddInLane(); Cue("serve"); return; }
+            if (!Tilted && Losses.Count < 4000) Losses.Add(new KeyValuePair<int, double>(Now, _drainX)); Run?.Lost();
+            if (Mode == Mode.Timed || Mode == Mode.Relay) { Tilted = false; Tilt = 0; Phase = Phase.Ready; _saveArmed = false; T.StartBall(false); W.AddInLane(); Cue("serve"); return; }
             Phase = Phase.Bonus; BonusAt = Now; _bonusFast = Tilted; int m; BonusItems = Tilted ? new List<KeyValuePair<Txt, long>>() : T.Bonus(out m); if (Tilted) m = 1; else T.Bonus(out m);
             BonusMult = m; BonusTotal = 0; foreach (var k in BonusItems) BonusTotal += k.Value; BonusTotal *= m; if (!Tilted) { DoubleMs = 0; P.Score += BonusTotal; }
             Cue("bonus"); Count("balls");

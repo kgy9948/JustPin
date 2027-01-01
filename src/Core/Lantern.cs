@@ -122,6 +122,7 @@ namespace PinbNow.Core
         {
             var t = s; _held = null; _after = null; _hold = 0; _launched = false; _skillMs = 0; _secretMs = 0; _combo = 0; _comboMs = 0; _drumRun = 0; _multiEnd = 0; _dropReset = 0;
             t.Multi = false; t.Super = false; if (t.Wizard) EndWizard(); t.SpinMs = 0; if (newBall) { t.RampsBall = 0; _moonDone = false; }
+            if (G.Mode == Mode.Relay) t.Drop = new bool[4];
             t.Mission = t.Mission >= 0 && t.MissionMs <= 0 ? -1 : t.Mission; _skill = W.Rnd.Int(3); ResetDrops();
             for (int i = 0; i < 4; i++) if (t.Drop[i]) _drop[i].On = false;
         }
@@ -129,10 +130,27 @@ namespace PinbNow.Core
         public bool DropDown(int i) => !_drop[i].On;
         public override void OnTilt() { if (_held != null) Release(); s.Mission = -1; _after = null; }
 
-        void Award(long pts, V2 p) { G.Add(pts); G.Cue("pts", p, G.Shown(pts)); }
+        void Award(long pts, V2 p) { if (G.Mode == Mode.Relay) return; G.Add(pts); G.Cue("pts", p, G.Shown(pts)); }
+
+        /// <summary>과녁 잇기에서는 가게 · 불꽃놀이 같은 규칙을 모두 쉬고 과녁만 봄</summary>
+        void RelayEvent(ref Event e)
+        {
+            var t = s; switch (e.E)
+            {
+                case Ev.Launch: _launched = true; _skillMs = 9000; break;
+                case Ev.Cross: if (e.Id == EXIT) { G.LeftLane(); break; } if (e.Id >= TOP && e.Id < TOP + 3) { L(TopKey[e.Id - TOP]).FlashT = 400; G.Cue("lane", e.P, e.Id - TOP); } else if (e.Id >= LOW && e.Id < LOW + 4) { if (e.Dir > 0) { L("low" + (e.Id - LOW)).FlashT = 400; G.Cue("inlane", e.P, e.Id - LOW); } } else if (e.Dir < 0) { int i = e.Id == ORBL ? 0 : e.Id == ORBR ? 4 : e.Id == ALLEY ? 2 : -1; if (i >= 0 && !(i != 2 && _launched && _skillMs > 7000)) RelayShot(i, e.P); } break;
+                case Ev.RampOut: RelayShot(e.Id == RAMPL ? 1 : 3, e.P); G.Cue("rampdone", e.P, e.Id == RAMPL ? 1 : 3); break; case Ev.RampIn: G.Cue("ramp", e.P, e.Speed); break; case Ev.RampBack: G.Cue("rampback", e.P); break; case Ev.Spin: G.Cue("spin", e.P, 0); break;
+                case Ev.HoleIn: { int uid = e.Ball; Ball b = W.Balls.Find(x => x.Uid == uid); G.Cue("well", b.P); if (_held != null) { W.Eject(b, WellOut, new V2(70, 760)); break; } _held = b; _hold = 500; _after = null; L("well").FlashT = 500; G.RelayHit(5, b.P); break; }
+                case Ev.Hit:
+                    if (e.Id >= BUMP && e.Id < BUMP + 3) { int id = e.Id; G.Count("bumpers"); G.Cue("bumper", W.Cols.Find(c => c.Id == id) is Circle q ? q.C : e.P, id - BUMP); } else if (e.Id == SLING || e.Id == SLING + 1) { if (e.Speed > 110) G.Cue("sling", e.P, e.Id - SLING); }
+                    else if (e.Id >= DROP && e.Id < DROP + 4) { int i = e.Id - DROP; if (!_drop[i].On) break; _drop[i].On = false; t.Drop[i] = true; G.Cue("drop", e.P, i); G.RelayHit(8, e.P); if (DropCount == 4) { _dropReset = 900; G.Cue("bank", e.P); } } else if (e.Id >= KITE && e.Id < KITE + 3) { L("kite" + (e.Id - KITE)).FlashT = 400; G.Cue("kite", e.P, e.Id - KITE); G.RelayHit(7, e.P); } else if (e.Id == DRUM && e.Speed > 90) { G.Cue("drum", e.P, 1); G.RelayHit(6, e.P); } break;
+            }
+        }
+        void RelayShot(int i, V2 p) { L(Shots[i]).FlashT = 600; G.Count("shots"); if (i == 1 || i == 3) G.Count("ramps"); else G.Cue("orbit", p, i); G.RelayHit(i, p); }
 
         public override void OnEvent(ref Event e)
         {
+            if (G.Mode == Mode.Relay) { RelayEvent(ref e); return; }
             var t = s;
             switch (e.E)
             {
@@ -371,6 +389,8 @@ namespace PinbNow.Core
             get
             {
                 var t = s;
+                if (G.Mode == Mode.Relay && G.Phase != Phase.Ready) return new Txt("지금 과녁 · " + Relay.Names[G.Run.Target].Ko, "Target · " + Relay.Names[G.Run.Target].En);
+                if (G.Phase == Phase.Ready && G.Mode == Mode.Relay) return new Txt("공을 쏘면 시계가 갑니다. 첫 과녁은 " + Relay.Names[G.Run.Target].Ko, "The clock starts when you launch. First target: " + Relay.Names[G.Run.Target].En);
                 if (G.Phase == Phase.Ready) return new Txt("발사 키를 눌렀다 놓아 공을 쏘세요. 불 켜진 윗길에 넣으면 기술 발사!", "Hold and release the plunger. Land in the lit top lane for a skill shot!");
                 if (t.Wizard) return new Txt("모든 길 · 큰북 · 우물이 잭팟!", "Every lane, the drum and the well are jackpots!");
                 if (t.Super) return new Txt("가운데 우물에 넣어 슈퍼 잭팟!", "Shoot the center well for the super jackpot!");
@@ -396,6 +416,7 @@ namespace PinbNow.Core
         {
             var t = s; foreach (var l in Lights) l.St = 0;
             bool over = G.Phase == Phase.Over || G.Tilted; if (over) return;
+            if (G.Mode == Mode.Relay) { for (int i = 0; i < 4; i++) Set("drop" + i, t.Drop[i] ? 1 : 0); if (G.SaveMs > 0) Set("save", G.SaveMs < 3000 ? 3 : 1); Set(Relay.Keys[G.Run.Next], 1, White); Set(Relay.Keys[G.Run.Target], 3, G.Run.Left < 10000 ? Red : Green); return; }
             for (int i = 0; i < 3; i++) { Set(TopKey[i], t.Top[i] ? 1 : 0, White); if (SkillLane == i) Set(TopKey[i], 3, Green); Set("kite" + i, t.Kite[i] ? 1 : t.Mission == 1 && t.Stage == 0 ? 3 : 0); }
             for (int i = 0; i < 4; i++) { Set("low" + i, t.Low[i] ? 1 : 0); Set("drop" + i, t.Drop[i] ? 1 : 0); Set("mult" + i, t.Mult >= i + 2 ? 1 : 0); }
             for (int i = 0; i < 5; i++) Set("stall" + i, t.Mission == i ? 3 : t.Played[i] ? 1 : t.Next == i && t.Mission < 0 && t.Open ? 2 : 0, t.Done[i] ? Green : Amber);

@@ -13,7 +13,7 @@ using PinbNow.Core;
 
 namespace PinbNow
 {
-    internal sealed class GameHost : Form
+    internal sealed partial class GameHost : Form
     {
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int s);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow(); [DllImport("avrt.dll", CharSet = CharSet.Unicode)] static extern IntPtr AvSetMmThreadCharacteristicsW(string n, ref int i);
@@ -40,7 +40,7 @@ namespace PinbNow
 
         public void Apply()
         {
-            CalmFlash = Kit.GetBool("calm.flash", false); CalmShake = Kit.GetBool("calm.shake", false); VSync = Kit.GetBool("vsync", true); ShowFps = Kit.GetBool("fps", false); _bright = (float)(Kit.GetNum("bright", 100) / 100); string th = DevTheme ?? Kit.Get("theme", "auto"); bool dark = th == "dark" || th != "light" && Kit.SystemDark; _skin = dark ? Skin.D : Skin.L;
+            Rumble = Kit.GetBool("rumble", true); CalmFlash = Kit.GetBool("calm.flash", false); CalmShake = Kit.GetBool("calm.shake", false); VSync = Kit.GetBool("vsync", true); ShowFps = Kit.GetBool("fps", false); _bright = (float)(Kit.GetNum("bright", 100) / 100); string th = DevTheme ?? Kit.Get("theme", "auto"); bool dark = th == "dark" || th != "light" && Kit.SystemDark; _skin = dark ? Skin.D : Skin.L;
             if (_sc != null) { _sc.CalmFlash = CalmFlash; _sc.CalmShake = CalmShake; _sc.Bright = _bright; } Dmd.Calm = CalmFlash; if (Snds != null) { Snds.Sfx = (float)Kit.GetNum("vol.sfx", 0.8); Snds.Mus = (float)Kit.GetNum("vol.music", 0.5); } if (IsHandleCreated) { int v = dark ? 1 : 0; DwmSetWindowAttribute(Handle, 20, ref v, 4); }
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int v = _skin.Dark ? 1 : 0; DwmSetWindowAttribute(Handle, 20, ref v, 4); }
@@ -54,26 +54,26 @@ namespace PinbNow
         public void Snd(string n) => Snds?.Play(n, 0.8f);
         public static System.Threading.Tasks.Task Theme; public void Dialog(Action a) { try { Theme?.Wait(); } catch { } In.Active = false; ShowCur(true); Snds?.Roll(0, 0); NowKit.UI.T.DpiScale = NowKit.UI.T.FormScale(this); try { a(); } finally { ResetClock(); if (_ui.Page == "play") In.Active = true; } }
         public void AskName() => Dialog(() => { string n = Dialogs.Input(this, Tr.S("기록에 쓸 이름", "Name for your records"), PlayerName, "JustPin"); if (n == null) return; n = n.Trim(); if (n.Length > 16) n = n.Substring(0, 16); if (n == "") return; Kit.Set("player", n); if (_ui.Page == "over" && Rank > 0) Store.Rename(Store.ModeKey(Game), Rank, n); });
-        public void AskClear() => Dialog(() => { if (Dialogs.Confirm(this, Tr.S("최고 점수와 통계를 모두 지울까요? 되돌릴 수 없습니다.", "Erase all high scores and statistics? This cannot be undone."), Tr.S("지우기", "Erase"), Tr.S("취소", "Cancel"), true)) { Store.Clear(); Toast(Tr.S("지웠습니다", "Erased")); } });
+        public void AskClear() => Dialog(() => { if (Dialogs.Confirm(this, Tr.S("최고 점수 · 통계 · 다시 보기를 모두 지울까요? 되돌릴 수 없습니다.", "Erase all high scores, statistics and replays? This cannot be undone."), Tr.S("지우기", "Erase"), Tr.S("취소", "Cancel"), true)) { Store.Clear(); Toast(Tr.S("지웠습니다", "Erased")); } });
         /// <summary>업데이트 창 (공용 NowKit): 확인 → 달라진 점 → 받기 → 설치 → 다시 열기</summary>
         public void CheckNow() => Dialog(() => { using (var k = new KitForm()) using (var u = new UpdateForm(k, _demoRel)) u.ShowDialog(this); if (_closing) _updating = true; });
         public void UpdateNow() => CheckNow(); ReleaseInfo _demoRel; bool _updating; double _lastCpu;
         public int LiveKeys => In == null ? 0 : In.Held;
 
         // ── 게임 ──
-        void Attract() { _attract = true; Game = new Game(new LanternTable(), Mode.Normal, 1, 3, ++_seed); _bot = new Bot(Game, _seed, 0.85); _st = null; _sc.Reset(); Dmd.SetShown(0); Speed = 1; ResetClock(); Snds?.Song(0); }
-        public void Start(Mode m, int players)
+        void Attract() { EndWatch(); EndTake(); _tape = null; _attract = true; Game = new Game(new LanternTable(), Mode.Normal, 1, 3, ++_seed); _bot = new Bot(Game, _seed, 0.85); _st = null; _sc.Reset(); Dmd.SetShown(0); Speed = 1; ResetClock(); Snds?.Song(0); }
+        public void Start(Mode m, int players, int day = 0)
         {
-            Record(); _attract = false; _mode = m; _players = players; _saved = false; Rank = 0; Game = new Game(new LanternTable(), m, players, m == Mode.Timed ? 3 : (int)Kit.GetNum("balls", 3) == 5 ? 5 : 3, ++_seed); if (players == 1) Game.P.Name = PlayerName;
-            _st = new Stepper(Game); _bot = null; Speed = 1; _sc.Reset(); Dmd.SetShown(0); _ui.Set("play"); ResetClock(); In.Active = true; Snd("complete"); if (m == Mode.Practice) { Game.PracP = new V2(68, 700); Game.PracV = new V2(0, 60); Game.PlacePractice(); }
+            Record(); EndWatch(); EndTake(); DayNow = day; _attract = false; _mode = m; _players = players; _saved = false; Rank = 0; Game = new Game(new LanternTable(), m, players, m == Mode.Timed ? 3 : (int)Kit.GetNum("balls", 3) == 5 && m == Mode.Normal ? 5 : 3, day > 0 ? Daily.Seed(day) : ++_seed); if (players == 1) Game.P.Name = PlayerName;
+            _tape = m == Mode.Practice ? null : new Tape(Game, day); LoadLine(); _st = new Stepper(Game, _tape); _bot = null; Speed = 1; _sc.Reset(); Dmd.SetShown(0); _ui.Set("play"); ResetClock(); In.Active = true; Snd("complete"); if (m == Mode.Practice) { Game.PracP = new V2(68, 700); Game.PracV = new V2(0, 60); Game.PlacePractice(); }
         }
-        public void Restart() => Start(_mode, _players);
-        public void Pause() { if (_attract || _ui.Page != "play") return; In.Active = false; _st.Clear(0); _ui.Set("pause"); Snd("back"); Snds.Roll(0, 0); }
+        public void Restart() => Start(_mode, _players, DayNow);
+        public void Pause() { if (_attract || _ui.Page != "play") return; In.Active = false; _st?.Clear(0); _ui.Set("pause"); Snd("back"); Snds.Roll(0, 0); }
         public void Resume() { _ui.Set("play"); ResetClock(); In.Active = true; Snd("ok"); }
         public void ToMenu() { Record(); _ui.Set("main"); Attract(); In.Active = false; }
         void Record()
         {
-            if (Game == null || _attract || _saved || Game.Mode == Mode.Practice || Game.Now < 1000 || Game.Launches == 0) return; _saved = true; Game.Quit(); Store.Finish(Game); string k = Store.ModeKey(Game); if (Game.Players.Count == 1) Rank = Store.Add(k, PlayerName, Game.P.Score); else foreach (var p in Game.Players.OrderByDescending(q => q.Score)) Store.Add(k, p.Name, p.Score);
+            if (Game == null || _attract || _saved || Watching || Take != null || Game.Mode == Mode.Practice || Game.Now < 1000 || Game.Launches == 0) return; _saved = true; Game.Quit(); string tf = null; if (_tape != null) { _tape.Close(Game); LastTape = _tape; tf = Store.SaveTape(_tape); } Store.Finish(Game); string k = Store.ModeKey(Game); if (DayNow > 0) Rank = Store.AddDay(DayNow, Game.P.Score, tf) ? 1 : 0; else if (Game.Players.Count == 1) Rank = Store.Add(k, PlayerName, Game.P.Score, tf); else foreach (var p in Game.Players.OrderByDescending(q => q.Score)) Store.Add(k, p.Name, p.Score);
         }
         void ResetClock() { _realUs = Input.NowUs; if (_st != null) { _simUs = Math.Floor(_simUs / 1000) * 1000; _st.Skip((long)_simUs); _st.Clear(0); } if (In != null) { Input.Edge e; while (In.Q.TryDequeue(out e)) { } } }
 
@@ -82,14 +82,14 @@ namespace PinbNow
         {
             long real = now - _realUs; if (real > 120000) { _realUs = now - 16000; real = 16000; if (_st == null) { } }
             if (_attract) { int n = (int)(real / 1000); _realUs += n * 1000; for (int i = 0; i < n; i++) Game.Step(_bot.Next()); return; }
-            bool run = _ui.Page == "play"; if (!run) { _realUs = now; return; }
+            if (Watching) { StepWatch(now); return; } bool run = _ui.Page == "play"; if (!run) { _realUs = now; return; } if (Take != null && !StepTake(now)) return; real = now - _realUs;
             Input.Edge e; while (In.Q.TryDequeue(out e)) _st.Input((long)(_simUs + Math.Max(0, e.Us - _realUs) * Speed), e.B); _simUs += real * Speed; _realUs = now; _st.Advance((long)_simUs);
         }
         void Cues()
         {
             foreach (var c in Game.Cues)
             {
-                _sc.On(c); if (Snds == null) continue; float pan = (float)((c.P.X - 257) / 257 * 0.6), v = _attract ? 0.35f : 1; double sp = c.Val;
+                _sc.On(c); Shake(c); if (Snds == null) continue; float pan = (float)((c.P.X - 257) / 257 * 0.6), v = _attract ? 0.35f : 1; double sp = c.Val;
                 switch (c.Name) { case "pts": case "warnx": break; case "wall": case "rubber": case "land": Snds.Play(c.Name, v * (float)Math.Min(0.7, sp / 2600), pan, 0.94 + 0.12 * Math.Min(1, sp / 2500), -1, 18); break; case "fliphit": Snds.Play(c.Name, v * (float)Math.Min(0.5, sp / 3500), pan, 1, -1, 25); break; case "clack": Snds.Play(c.Name, v * (float)Math.Min(0.7, sp / 1800), pan, 1, -1, 15); break; case "flipup": case "flipdown": Snds.Play(c.Name, v * 0.75f, sp == 0 ? -0.35f : 0.35f); break; case "bumper": Snds.Play(c.Name, v * 0.9f, pan, 1, (int)sp); break; case "spin": Snds.Play(c.Name, v * 0.4f, pan, 1, (int)sp, 22); break; case "drum": Snds.Play(c.Name, v, -0.4f); break; case "lane": case "kite": Snds.Play(c.Name, v * 0.7f, pan, 1, (int)sp); break; case "combo": Snds.Play(c.Name, v * 0.8f, 0, 1, Math.Min(3, (int)sp - 1)); break; case "nudge": Snds.Play(c.Name, v, 0); break;
                     case "multi": case "wizard": case "super": case "jackpot": case "missiondone": case "over": case "tilt": case "secret": Snds.Play(c.Name, v, 0); if (!_attract) Snds.Duck(); break; case "launch": Snds.Play(c.Name, v * (0.5f + 0.5f * (float)sp), 0.5f); break; default: Snds.Play(c.Name, v * 0.75f, c.P.X > 0 ? pan : 0); break; }
             }
@@ -104,20 +104,26 @@ namespace PinbNow
         }
         void Tail(double dt)
         {
-            Cues(); Music(); if (_attract && Game.Phase == Phase.Over) { _idle += dt; if (_idle > 3) { _idle = 0; Attract(); } } if (!_attract && Game.Phase == Phase.Over && _ui.Page == "play") { _idle += dt; if (_idle > 1.6) { _idle = 0; Record(); In.Active = false; _ui.Set("over"); } } else if (!_attract) _idle = 0;
+            Cues(); Music(); if (_attract && Game.Phase == Phase.Over) { _idle += dt; if (_idle > 3) { _idle = 0; Attract(); } } if (!_attract && Take == null && Game.Phase == Phase.Over && _ui.Page == "play") { _idle += dt; if (_idle > 1.6) { _idle = 0; Record(); In.Active = false; _ui.Set("over"); } } else if (!_attract) _idle = 0;
             Draw(dt);
         }
         public void Draw(double dt)
         {
             int w = _dx.W, h = _dx.H; float s = Math.Min(h / 1000f, w / 1230f), pw = 520 * s, gap = 44 * s, m = 14 * s; _th = h - 2 * m; _tw = Math.Min(_th * 0.66f, w - pw - gap - 3 * m - 12 * s); float tot = _tw + gap + pw; _tx = (w - tot) / 2; _ty = m;
-            var ang = LiveFlip(); _sc.Render(Game, dt * (_ui.Page == "pause" ? 0.2 : 1), w, h, _tx, _ty, _tw, _th, _skin.Back, !_skin.Dark); ang?.Invoke();
+            var ang = LiveFlip(); _sc.Render(Game, dt * (_ui.Page == "pause" ? 0.2 : Watching && WatchPaused ? 0 : 1), w, h, _tx, _ty, _tw, _th, _skin.Back, !_skin.Dark); ang?.Invoke();
             if (_attract) { if (_ui.Page == "wizard") Dmd.Update(null, Tr.En, dt, "JustPin", Tr.S("어서 오세요", "WELCOME")); else Dmd.Update(null, Tr.En, dt, Tr.S("등불 장터", "JustPin"), Tr.S("Enter 를 누르면 시작", "PRESS ENTER")); } else Dmd.Update(Game, Tr.En, dt, null, null);
-            _g.Begin(w, h); if (_ui.Page == "play" || _attract) foreach (var p in _sc.Pops()) { string t = "+" + LanternTable.N(p.v); if (!_attract) { _g.Text(t, p.x + 1.5f, p.y + 1.5f, (p.big ? 26 : 17) * s, 0x000000, true, 0.5f, p.a * 0.7f); _g.Text(t, p.x, p.y, (p.big ? 26 : 17) * s, p.big ? 0xFFE28Au : 0xFFFFFFu, true, 0.5f, p.a); } }
-            if (!_attract && Game.Mode == Mode.Practice && _ui.Page == "play") Practice(s); if (_ui.Page == "pause") { string t = Tr.S("멈춤", "PAUSED"); _g.Box(_tx + _tw / 2 - 110 * s, _ty + _th * 0.5f, 220 * s, 66 * s, 0x101012, 0.85f, 14 * s); _g.Text(t, _tx + _tw / 2, _ty + _th * 0.5f + 14 * s, 28 * s, 0xFFFFFF, true, 0.5f); }
+            _g.Begin(w, h); if (_ui.Page == "play" || _ui.Page == "watch" || _attract) foreach (var p in _sc.Pops()) { string t = "+" + LanternTable.N(p.v); if (!_attract) { _g.Text(t, p.x + 1.5f, p.y + 1.5f, (p.big ? 26 : 17) * s, 0x000000, true, 0.5f, p.a * 0.7f); _g.Text(t, p.x, p.y, (p.big ? 26 : 17) * s, p.big ? 0xFFE28Au : 0xFFFFFFu, true, 0.5f, p.a); } }
+            if (!_attract && Game.Mode == Mode.Practice && _ui.Page == "play") Practice(s); if (Take != null && _ui.Page == "play") TakeMark(s); if (_ui.Page == "pause") { string t = Tr.S("멈춤", "PAUSED"); _g.Box(_tx + _tw / 2 - 110 * s, _ty + _th * 0.5f, 220 * s, 66 * s, 0x101012, 0.85f, 14 * s); _g.Text(t, _tx + _tw / 2, _ty + _th * 0.5f + 14 * s, 28 * s, 0xFFFFFF, true, 0.5f); }
             _ui.Draw(_skin, _tx + _tw + gap, m + 14 * s, pw, h - 2 * m - 14 * s, s); if (ShowFps) { _g.Box(8, 8, 330, 26, 0x000000, 0.65f, 6); _g.Text(_fpsText, 16, 11, 14, 0xFFFFFF); } _g.Flush();
         }
         /// <summary>처음 설정에서 키를 눌러 보면 플리퍼가 움직여 보이게</summary>
         Action LiveFlip() { if (_ui.Page != "wizard" || In == null) return null; var f = Game.W.Flips; double a = f[0].Ang, b = f[1].Ang; if ((In.Held & 1) != 0) f[0].Ang = f[0].Up; if ((In.Held & 2) != 0) f[1].Ang = f[1].Up; return () => { f[0].Ang = a; f[1].Ang = b; }; }
+        /// <summary>다시 치기를 막 시작했을 때: 공이 어디로 가고 있는지 화살로</summary>
+        void TakeMark(float s)
+        {
+            string t = _taking ? Tr.S("되돌리는 중…", "Rewinding…") : Take.Freeze > 0 ? Tr.S("준비", "READY") : null; if (t != null) { _g.Box(_tx + _tw / 2 - 90 * s, _ty + _th * 0.47f, 180 * s, 56 * s, 0x101012, 0.85f, 14 * s); _g.Text(t, _tx + _tw / 2, _ty + _th * 0.47f + 13 * s, 23 * s, 0xFFFFFF, true, 0.5f); } if (_taking || Take.Freeze <= 0 && Take.Ramp > 0.5) return; float a = Take.Freeze > 0 ? 1 : (float)(1 - Take.Ramp * 2);
+            foreach (var b in Game.W.Balls) { if (b.St != BState.Free) continue; float x, y, x2, y2; _sc.Project(Mesh.W(b.P.X, b.P.Y, 13), out x, out y); _sc.Project(Mesh.W(b.P.X + b.V.X * 0.16, b.P.Y + b.V.Y * 0.16, 13), out x2, out y2); _g.Box(x - 19 * s, y - 19 * s, 38 * s, 38 * s, 0x3DDC97, 0.95f * a, 19 * s, 3 * s); for (int i = 2; i <= 12; i++) _g.Dot(x + (x2 - x) * i / 12, y + (y2 - y) * i / 12, 3 * s, 0x3DDC97, 0.9f * a); }
+        }
         void Practice(float s)
         {
             V2 p = _drag ? _dragFrom : Game.PracP, v = _drag ? DragV() : Game.PracV; float x, y, x2, y2; _sc.Project(Mesh.W(p.X, p.Y, 13), out x, out y); _sc.Project(Mesh.W(p.X + v.X * 0.14, p.Y + v.Y * 0.14, 13), out x2, out y2); uint c = _drag ? 0x3DDC97u : 0xFFFFFFu; _g.Box(x - 13 * s, y - 13 * s, 26 * s, 26 * s, c, 0.8f, 13 * s, 2 * s); for (int i = 1; i <= 14; i++) _g.Dot(x + (x2 - x) * i / 14, y + (y2 - y) * i / 14, 2.6f * s, c, 0.85f);
@@ -134,7 +140,7 @@ namespace PinbNow
             if (_ui.Bind >= 0) { if (repeat) return true; if (k == Keys.Escape) _ui.Bind = -1; else if (_ui.BindSlot < 2) { int vk = (int)k; if (k == Keys.Delete) vk = 0; else if (k == Keys.ShiftKey) vk = Down(0xA1) ? 0xA1 : 0xA0; else if (k == Keys.ControlKey) vk = Down(0xA3) ? 0xA3 : 0xA2; else if (k == Keys.Menu) vk = Down(0xA5) ? 0xA5 : 0xA4; In.SetKey(_ui.Bind, _ui.BindSlot, vk); _ui.Bind = -1; Snd("ok"); } return true; }
             if (_ui.Page == "play")
             {
-                if (repeat) return true; if (k == Keys.Escape || k == Keys.P) Pause(); else if (Game.Mode == Mode.Practice) { if (k == Keys.R) Game.PlacePractice(); else if (k == Keys.D1) Speed = 1; else if (k == Keys.D2) Speed = 0.5; else if (k == Keys.D3) Speed = 0.25; else if (k == Keys.C) { Game.PracP = Game.PracP.X < 230 ? new V2(406, 800) : new V2(68, 800); Game.PracV = new V2(0, 60); Game.PlacePractice(); } } return true;
+                if (repeat) return true; if (k == Keys.Escape || k == Keys.P) Pause(); else if (Take != null) { if (k == Keys.R) Retake(); else if (k == Keys.N) NextTake(1); else if (k == Keys.V) TakeWatch(); } else if (Game.Mode == Mode.Practice) { if (k == Keys.R) Game.PlacePractice(); else if (k == Keys.D1) Speed = 1; else if (k == Keys.D2) Speed = 0.5; else if (k == Keys.D3) Speed = 0.25; else if (k == Keys.C) { Game.PracP = Game.PracP.X < 230 ? new V2(406, 800) : new V2(68, 800); Game.PracV = new V2(0, 60); Game.PlacePractice(); } } return true;
             }
             switch (k) { case Keys.Up: _ui.Nav(0, -1); break; case Keys.Down: case Keys.Tab: _ui.Nav(0, 1); break; case Keys.Left: _ui.Nav(-1, 0); break; case Keys.Right: _ui.Nav(1, 0); break; case Keys.Enter: case Keys.Space: if (!repeat) _ui.Ok(); break; case Keys.Escape: case Keys.Back: if (!repeat) _ui.Esc(); break; }
             return true;
@@ -157,7 +163,7 @@ namespace PinbNow
         /// <summary>bench: 초 동안 돌리며 프레임 시간을 재고 끝냄 (자동으로 침)</summary>
         public void Run(double bench = 0, string benchOut = null, bool playBot = false)
         {
-            CreateHandle(); T("handle"); InitAll(true); if (Kit.GetBool("full", false) && bench == 0) SetFull(true); if (bench == 0) Icon = Icon; long last = Input.NowUs; Snds.Song(0); Frame(0.001); _dx.Present(false); Show(); Activate();
+            CreateHandle(); T("handle"); InitAll(!Silent); if (Kit.GetBool("full", false) && bench == 0) SetFull(true); if (bench == 0) Icon = Icon; long last = Input.NowUs; Snds.Song(0); Frame(0.001); _dx.Present(false); Show(); Activate();
             NowBoot.Load = () => Kit.GetBool("boot.anim", true); NowBoot.Save = v => Kit.Set("boot.anim", v);
             if (bench == 0) NowBoot.Play(this, null, true, _skin.Dark ? Color.FromArgb(0x11, 0x12, 0x16) : Color.FromArgb(0xF4, 0xF5, 0xF9));
             double boot = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds; if (benchOut != null) { _ui.Set("play"); _attract = true; In.Active = true; }
@@ -183,11 +189,30 @@ namespace PinbNow
             Directory.CreateDirectory(dir); Input.Fake = new bool[256]; var log = new List<string>(); IEnumerator<double> it = Script(dir, log).GetEnumerator(); double next = 1; _script = t => { if (t < next) return; bool more; try { more = it.MoveNext(); } catch (Exception e) { log.Add("FAIL 예외 " + e); more = false; } if (!more) { _script = null; _closing = true; } else next = t + it.Current; };
             Run(9999, null); File.WriteAllLines(Path.Combine(dir, "log.txt"), log);
         }
+        /// <summary>1.3: 과녁 잇기 → 놓친 공 다시 치기 → 다시 보기 → 그 순간부터 → 오늘의 판, 모두 실제 키 · 입력 스레드로</summary>
+        IEnumerable<double> ScriptMore(string dir, Action<string, bool> ok, Action<string> pic)
+        {
+            Store.Clear(); _attract = false; ToMenu(); _ui.Set("main"); yield return 0.3; _ui.Select("relay"); Press(Keys.Enter); for (int i = 0; i < 30 && _ui.Page != "play"; i++) yield return 0.1; ok("메뉴 → 과녁 잇기", _ui.Page == "play" && Game.Mode == Mode.Relay && Ahead == null);
+            for (int round = 0; round < 2; round++)
+            {
+                var bot = new Bot(Game, 5, 0.95); double until = 14; while (until > 0 && Game.Phase != Phase.Over) { until -= 0.004; var b = bot.Next(); Input.Fake['F'] = (b & Btn.Left) != 0; Input.Fake['J'] = (b & Btn.Right) != 0; Input.Fake[0x20] = (b & Btn.Plunge) != 0; yield return 0.004; } Input.Fake = new bool[256]; if (round == 0) pic("relay"); ok("과녁 " + Game.Run.Hits + "개, " + Game.P.Score + "점", Game.Launches > 0); if (round == 1) ok("최고 기록과 견줌 " + Ahead, Ahead != null || Store.Best("relay") == 0); int end = Game.Now;
+                if (_ui.Page == "play") { Press(Keys.Escape); yield return 0.2; ToMenu(); } yield return 0.2; ok("판이 저장됨", LastTape != null && LastTape.End >= end && Store.Tapes().Count == round + 1); var r = new TapeRun(Tape.Load(Store.TapePath(Store.Tapes()[0].Key))); while (!r.Ended) { r.Step(); r.G.Cues.Clear(); } ok("저장된 판이 실제로 친 것과 똑같음", r.Same && r.G.P.Score == LastTape.Score); if (round == 0) { Start(Mode.Relay, 1); yield return 0.2; }
+            }
+            var tp = LastTape; _ui.Set("main"); _ui.OpenLost(tp); for (int i = 0; i < 60 && Lost == null; i++) yield return 0.1; ok("놓친 공 " + Lost?.Count, Lost != null); pic("lost");
+            if (Lost != null && Lost.Count > 0)
+            {
+                int n = Lost.Count; Press(Keys.Enter); for (int i = 0; i < 50 && (_ui.Page != "play" || !TakeReady); i++) yield return 0.05; ok("그 순간으로 " + Lost[0].From + " ms", Take != null && Game.Now >= Lost[0].From && Game.Now < Lost[0].From + 60); int at = Game.Now; yield return 0.5; ok("잠깐 멈춰 있음", Game.Now == at); pic("take"); yield return 1.0; ok("천천히 풀림", Game.Now > at + 50 && Game.Now < at + 1100);
+                int tries = Take.Tries; for (int i = 0; i < 200 && Take.Tries == tries; i++) yield return 0.1; ok("놓치면 저절로 다시 " + Take.Tries, Take.Tries == tries + 1); for (int i = 0; i < 50 && !TakeReady; i++) yield return 0.05; Press(Keys.R); for (int i = 0; i < 60 && Take.Tries < tries + 2; i++) yield return 0.05; ok("R 로 다시", Take.Tries == tries + 2); Press(Keys.Escape); yield return 0.2; ok("멈춤", _ui.Page == "pause"); pic("takepause"); Press(Keys.Escape); yield return 0.2; Press(Keys.V); yield return 0.2; for (int i = 0; i < 50 && Seeking; i++) yield return 0.05; ok("실제로 친 모습 (1/4)", Watching && Speed == 0.25 && Math.Abs(WatchAt - Lost[0].From) < 400);
+            }
+            else { Watch(tp); yield return 0.2; }
+            double sc0 = Store.Stat("games"); pic("watch"); WatchPaused = true; yield return 0.1; int w0 = WatchAt; yield return 0.3; ok("보기 멈춤", WatchAt == w0); SeekTo(tp.End / 3); for (int i = 0; i < 50 && Seeking; i++) yield return 0.05; ok("건너뛰기 " + WatchAt, WatchAt == Math.Min(tp.End - 1, tp.End / 3)); WatchPaused = false; Speed = 4; yield return 0.5; ok("네 배", WatchAt > tp.End / 3 + 1200); int here = WatchAt; TakeHere(); for (int i = 0; i < 60 && !TakeReady; i++) yield return 0.05; ok("보던 순간부터 직접", Take != null && !Watching && Game.Now >= here && Game.Now < here + 300 && Store.Stat("games") == sc0); ToMenu(); yield return 0.2; ok("기록에 남지 않음", Store.Stat("games") == sc0 && Take == null);
+            _ui.Set("main"); _ui.Select("daily"); Press(Keys.Enter); yield return 0.2; ok("오늘의 판 화면", _ui.Page == "daily"); pic("daily"); Press(Keys.Enter); yield return 0.4; ok("오늘의 판 시작", DayNow == Daily.Day(DateTime.Now) && Game.Seed == Daily.Seed(DayNow)); Input.Fake[0x20] = true; yield return 0.8; Input.Fake[0x20] = false; yield return 2.5; int dn = DayNow; ToMenu(); yield return 0.2; ok("오늘 기록", Store.Day(dn)?.Tries == 1); _ui.Set("main"); _ui.OpenTapes(); yield return 0.2; pic("tapes"); File.WriteAllText(Store.TapePath("20270101-000000-000.jpr"), "xx"); ok("망가진 파일은 목록에 없음", Store.Tapes().Count == 3); Store.Clear(); ok("모두 지우기", Store.Tapes().Count == 0);
+        }
         void Press(Keys k) { PostMessageW(Handle, 0x100, (IntPtr)(int)k, (IntPtr)1); PostMessageW(Handle, 0x101, (IntPtr)(int)k, (IntPtr)unchecked((int)0xC0000001)); }
         IEnumerable<double> Script(string dir, List<string> log)
         {
             int n = 0; Action<string, bool> ok = (s, b) => log.Add((b ? "ok   " : "FAIL ") + s); Action<string> pic = s => Save(Path.Combine(dir, (++n).ToString("00") + "-" + s + ".png"));
-            _attract = false; ToMenu(); _ui.Set("main"); yield return 0.3; ok("첫 메뉴", _ui.Page == "main" && _attract); pic("menu");
+            foreach (double w in ScriptMore(dir, ok, pic)) yield return w; _attract = false; ToMenu(); _ui.Set("main"); yield return 0.3; ok("첫 메뉴", _ui.Page == "main" && _attract); pic("menu");
             Press(Keys.Down); Press(Keys.Down); Press(Keys.Up); Press(Keys.Up); yield return 0.2; Press(Keys.Enter); for (int i = 0; i < 30 && _ui.Page != "play"; i++) yield return 0.1; yield return 0.2; ok("Enter 로 시작", _ui.Page == "play" && Game.Mode == Mode.Normal && Game.Phase == Phase.Ready);
             Input.Fake[0x20] = true; yield return 0.5; ok("플런저 당김", Game.Pull > 0.2); pic("plunge"); yield return 0.5; Input.Fake[0x20] = false; for (int i = 0; i < 30 && Game.Phase != Phase.Play; i++) yield return 0.1; ok("발사됨", Game.Phase == Phase.Play && Game.Launches == 1);
             Input.Fake['F'] = true; yield return 0.12; ok("왼쪽 플리퍼 (F)", Game.W.Flips[0].On && !Game.W.Flips[1].On); Input.Fake['F'] = false; Input.Fake[0x27] = true; yield return 0.12; ok("오른쪽 플리퍼 (→)", Game.W.Flips[1].On && !Game.W.Flips[0].On); Input.Fake[0x27] = false; yield return 0.1; ok("플리퍼 놓음", !Game.W.Flips[0].On && !Game.W.Flips[1].On);
@@ -204,7 +229,7 @@ namespace PinbNow
             _demoRel = new ReleaseInfo { Ver = new Version(9, 9, 9), Notes = "## 달라진 점\n- 시험용 글입니다\n\n---\n\n- Test notes" }; ok("업데이트 창", dlg("update", CheckNow)); _demoRel = null; ok("이름 창", dlg("name", AskName)); ok("지우기 확인 창", dlg("clear", AskClear)); ok("창을 닫은 뒤 계속 돌아감", !_closing); yield return 0.3;
             Press(Keys.Escape); yield return 0.2; ok("Esc 뒤로 (" + _ui.Page + ")", _ui.Page != "keys"); Input.Fake = null; Input.Fake = new bool[256]; yield return 0.1;
             // 진짜 키보드 경로: 이 창이 맨 앞일 때만 키를 넣어(다른 앱에 안 들어가게) 누른 뒤 플리퍼가 움직인 프레임까지 걸린 시간을 잼
-            Input.Fake = null; ToMenu(); Start(Mode.Practice, 1); Activate(); SetForegroundWindow(Handle); yield return 0.6; var lat = new List<double>(); bool real = GetForegroundWindow() == Handle; if (!real) Input.Fake = new bool[256]; if (_ui.Page != "play") Resume();
+            Input.Fake = null; ToMenu(); Start(Mode.Practice, 1); Activate(); SetForegroundWindow(Handle); yield return 0.6; var lat = new List<double>(); bool real = !Silent && GetForegroundWindow() == Handle; if (!real) Input.Fake = new bool[256]; if (_ui.Page != "play") Resume();
             for (int i = 0; i < 30; i++)
             {
                 if (real && GetForegroundWindow() != Handle) break; System.Threading.Thread.Sleep(i % 7); long t0 = Input.NowUs; if (real) keybd_event(0x46, 0x21, 0, IntPtr.Zero); else Input.Fake[0x46] = true; int w = 0; while (!Game.W.Flips[0].On && w++ < 60) yield return 0; if (Game.W.Flips[0].On) lat.Add((_shownUs - t0) / 1000.0); if (real) keybd_event(0x46, 0x21, 2, IntPtr.Zero); else Input.Fake[0x46] = false; yield return 0.05;
@@ -223,7 +248,18 @@ namespace PinbNow
             Func<Func<LanternTable, Game, bool>, Game> find = f => { for (ulong sd = 1; sd < 400; sd++) { var g = new Game(new LanternTable(), Mode.Normal, 1, 3, sd); var b = new Bot(g, sd, 1); for (int i = 0; i < 400000 && g.Phase != Phase.Over; i++) { g.Step(b.Next()); if (i % 16 == 0) g.Cues.Clear(); if (f((LanternTable)g.T, g)) { _bot = b; return g; } } } return null; };
             Action<string, Func<LanternTable, Game, bool>, int> state = (nm, f, after) => shot(nm, () => { var g = find(f); if (g == null) { Console.WriteLine("no state " + nm); return; } _attract = false; Game = g; _st = new Stepper(g); _ui.Set("play"); _sc.Reset(); Dmd.SetShown(g.P.Score); for (int i = 0; i < after; i++) { g.Step(_bot.Next()); if (i % 16 == 0) { foreach (var c in g.Cues) _sc.On(c); g.Cues.Clear(); _sc.Step(0.016, g); Dmd.Update(g, Tr.En, 0.016, null, null); } } });
             state("multi1", (t, g) => t.Multi && g.W.Balls.Count >= 3, 1500); state("jackpot", (t, g) => t.Multi && g.Tal("jackpots") >= 1, 350); state("mission", (t, g) => t.MissionIndex == 4 && t.MissionGot >= 2 && !t.Multi, 200); state("feast", (t, g) => { if (g.Phase != Phase.Play || g.Now < 9000) return false; if (!t.Wizard) typeof(LanternTable).GetMethod("StartWizard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(t, null); return g.W.Balls.Count >= 4; }, 700); shot("pause", () => _ui.Set("pause")); shot("over", () => { Rank = 2; Game.Quit(); _ui.Set("over"); }); shot("practice", () => { _attract = false; Game = new Game(new LanternTable(), Mode.Practice, 1, 3, 3); _st = new Stepper(Game); Game.PracP = new V2(150, 640); Game.PracV = new V2(500, 500); Game.PlacePractice(); _ui.Set("play"); });
-            _closing = true; In.Dispose(); Snds.Dispose();
+            MoreShots(shot); _closing = true; In.Dispose(); Snds.Dispose();
+        }
+        /// <summary>컴퓨터가 친 판 하나를 테이프로</summary>
+        static Tape BotTape(Mode m, ulong seed, int ms, double skill, int day = 0) { var g = new Game(new LanternTable(), m, 1, 3, seed); var t = new Tape(g, day); var st = new Stepper(g, t); var b = new Bot(g, seed + 9, skill); Btn was = 0; long us = 0; for (int i = 0; i < ms && g.Phase != Phase.Over; i++) { var k = b.Next(); if (k != was) { st.Input(us, k); was = k; } us += 1000; st.Advance(us); if ((i & 511) == 0) g.Cues.Clear(); } g.Quit(); t.Close(g); return t; }
+        void MoreShots(Action<string, Action> shot)
+        {
+            int today = Daily.Day(DateTime.Now); Store.AddDay(today, 92220, null); Store.AddDay(Daily.Day(DateTime.Now.AddDays(-2)), 41330, null); Store.AddDay(Daily.Day(DateTime.Now.AddDays(-3)), 137360, null); Store.AddDay(today, 50100, null); Store.Add("relay", "Me", 137360);
+            var tp = BotTape(Mode.Normal, 21, 400000, 0.6); var l = new List<KeyValuePair<string, Tape>>(); for (int i = 0; i < 9; i++) { var q = i == 0 ? tp : BotTape(i % 3 == 1 ? Mode.Relay : i % 3 == 2 ? Mode.Timed : Mode.Normal, (ulong)i * 7 + 3, 120000, 0.7, i == 4 ? today : 0); q.When = DateTime.Now.AddHours(-i * 5); l.Add(new KeyValuePair<string, Tape>("a" + i + ".jpr", q)); }
+            shot("main2", () => { Attract(); for (int i = 0; i < 6000; i++) Game.Step(_bot.Next()); Game.Cues.Clear(); _ui.Set("main"); }); shot("daily", () => { Attract(); _ui.Set("daily"); }); shot("tapes", () => { Attract(); _ui.DemoTapes(l, tp); _ui.Set("tapes"); }); shot("tape", () => { Attract(); _ui.DemoTapes(l, tp); _ui.Set("tape"); });
+            shot("relay", () => { _attract = false; DayNow = today; Game = new Game(new LanternTable(), Mode.Relay, 1, 3, Daily.Seed(today)); _bot = new Bot(Game, 5, 0.95); _ui.Set("play"); _sc.Reset(); while (Game.Run.Hits < 4 && Game.Phase != Phase.Over) { Game.Step(_bot.Next()); Game.Cues.Clear(); if (Game.Run.Left < 9000) Game.Run.Left = 31000; } Dmd.SetShown(Game.P.Score); for (int i = 0; i < 500; i++) { Game.Step(_bot.Next()); foreach (var c in Game.Cues) _sc.On(c); Game.Cues.Clear(); } }); shot("relayover", () => { LastTape = tp; Rank = 1; Game.Quit(); _ui.Set("over"); DayNow = today; });
+            shot("watch", () => { Watch(tp); _run.Seek(tp.End / 2); Game = _run.G; WatchPaused = true; }); shot("lost", () => { Attract(); FindLost(tp); _lostTask.Wait(); PumpLost(); _ui.Set("lost"); });
+            shot("take", () => { if (Lost == null) { FindLost(tp); _lostTask.Wait(); PumpLost(); } StartTake(tp, Lost, 0); while (_taking) { Advance(Input.NowUs); System.Threading.Thread.Sleep(5); } Take.Tries = 6; Take.Saves = 2; }); shot("takepause", () => _ui.Set("pause")); EndTake();
         }
         void Save(string f) { var px = _dx.Read(); using (var b = new Bitmap(_dx.W, _dx.H, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) { var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.WriteOnly, b.PixelFormat); for (int y = 0; y < b.Height; y++) Marshal.Copy(px, y * b.Width * 4, d.Scan0 + y * d.Stride, b.Width * 4); b.UnlockBits(d); b.Save(f, System.Drawing.Imaging.ImageFormat.Png); } }
     }

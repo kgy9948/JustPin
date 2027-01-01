@@ -18,7 +18,7 @@ namespace PinbNow
             bool dev = a.Length >= 2 && (a[0] == "--shot" || a[0] == "--bench" || a[0] == "--wav" || a[0] == "--shaders" || a[0] == "--drive"); if (!dev && !Kit.SingleInstance()) return 0;
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => { Kit.Log("오류: " + e.Exception); }; AppDomain.CurrentDomain.UnhandledException += (s, e) => Kit.Log("치명적 오류: " + e.ExceptionObject);
             System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency; string opt(string k) { int i = Array.IndexOf(a, k); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
-            GameHost.T("vis"); I18n.Init(opt("--lang") ?? Kit.Get("lang", "auto")); GameHost.T("i18n"); GameHost.Theme = System.Threading.Tasks.Task.Run(() => Kit.ApplyTheme());
+            GameHost.Silent = a.Contains("--silent"); GameHost.T("vis"); I18n.Init(opt("--lang") ?? Kit.Get("lang", "auto")); GameHost.T("i18n"); GameHost.Theme = System.Threading.Tasks.Task.Run(() => Kit.ApplyTheme());
             try
             {
                 if (dev && a[0] == "--shaders") { new GameHost(true, 64, 64).SaveShaders(a[1]); return 0; }

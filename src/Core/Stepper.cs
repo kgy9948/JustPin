@@ -6,7 +6,7 @@ namespace PinbNow.Core
     public sealed class Stepper
     {
         readonly Game _g; long _tick; Btn _cur; readonly Queue<KeyValuePair<long, Btn>> _q = new Queue<KeyValuePair<long, Btn>>();
-        public Stepper(Game g) { _g = g; }
+        public Stepper(Game g, Tape tape = null) { _g = g; _tape = tape; } readonly Tape _tape;
         /// <summary>시각 us(µs)에 입력 상태가 b 로 바뀜</summary>
         public void Input(long us, Btn b) => _q.Enqueue(new KeyValuePair<long, Btn>(us, b));
         public Btn Current => _cur;
@@ -18,7 +18,7 @@ namespace PinbNow.Core
             {
                 // 아주 짧게 눌렀다 뗀 것도 놓치지 않게 간격마다 한 변화씩 적용 (같은 간격에 여럿이면 뒤 간격으로 밀림)
                 if (_q.Count > 0 && _q.Peek().Key < (_tick + 1) * 1000) _cur = _q.Dequeue().Value;
-                _g.Step(_cur); _tick++; n++;
+                _tape?.Note(_g, _cur); _g.Step(_cur); _tick++; n++;
             }
             return n;
         }
